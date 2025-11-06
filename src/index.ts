@@ -22,6 +22,13 @@ import JSON5 from "json5";
 import { IAgent } from "./agents/type";
 import agentsManager from "./agents";
 import { EventEmitter } from "node:events";
+import { metricsAggregator } from "./utils/metrics";
+import { v4 as uuidv4 } from "uuid";
+import { alertManager } from "./utils/alerts";
+import { webhookManager } from "./utils/webhooks";
+import { rateLimiter } from "./utils/rateLimiter";
+import { responseCache } from "./utils/responseCache";
+import { initHttpEnhancer } from "./utils/httpEnhancer";
 
 const event = new EventEmitter()
 
@@ -138,6 +145,37 @@ async function run(options: RunOptions = {}) {
     logger: loggerConfig,
   });
 
+  // Initialize HTTP enhancements (connection pooling, retry, breaker)
+  initHttpEnhancer();
+
+  // Start metrics aggregator and configure pricing
+  metricsAggregator.start();
+  if (config.PRICING) {
+    metricsAggregator.setPricing(config.PRICING);
+  }
+
+  // Configure rate limiter
+  if (config.RATE_LIMITS) {
+    rateLimiter.setConfig(config.RATE_LIMITS);
+  }
+
+  // Configure alert thresholds
+  if (config.ALERT_THRESHOLDS) {
+    alertManager.setThresholds(config.ALERT_THRESHOLDS);
+  }
+
+  // Configure webhooks
+  if (config.WEBHOOKS) {
+    webhookManager.setConfig(config.WEBHOOKS);
+  }
+
+  // Register webhook handler for alerts
+  alertManager.onAlert((alert) => {
+    webhookManager.sendAlert(alert).catch(err => {
+      console.error('Failed to send webhook alert:', err);
+    });
+  });
+
   // Add global error handlers to prevent the service from crashing
   process.on("uncaughtException", (err) => {
     server.logger.error("Uncaught exception:", err);
@@ -146,6 +184,15 @@ async function run(options: RunOptions = {}) {
   process.on("unhandledRejection", (reason, promise) => {
     server.logger.error("Unhandled rejection at:", promise, "reason:", reason);
   });
+  // Add onRequest hook for metrics tracking
+  server.addHook("onRequest", async (req, reply) => {
+    // Generate unique request ID for tracking
+    if (req.url.startsWith("/v1/messages") && !req.url.startsWith("/v1/messages/count_tokens")) {
+      req.requestId = uuidv4();
+      req.metricsStartTime = Date.now();
+    }
+  });
+
   // Add async preHandler hook for authentication
   server.addHook("preHandler", async (req, reply) => {
     return new Promise((resolve, reject) => {
@@ -192,10 +239,37 @@ async function run(options: RunOptions = {}) {
         config,
         event
       });
+
+      // Check cache after routing (final model resolved)
+      try {
+        const cacheKey = responseCache.generateKey(
+          req.body?.messages,
+          req.body?.system,
+          req.body?.model,
+          req.body?.tools
+        );
+        const cached = responseCache.get(cacheKey);
+        if (cached) {
+          return reply.send(cached.response);
+        }
+        (req as any).cacheKey = cacheKey;
+      } catch {}
+
+      // Record request start after routing
+      if (req.requestId) {
+        const sessionId = req.body?.metadata?.user_id?.split("_session_")[1];
+        const model = req.body?.model;
+        metricsAggregator.recordRequestStart(req.requestId, sessionId, model);
+      }
     }
   });
   server.addHook("onError", async (request, reply, error) => {
     event.emit('onError', request, reply, error);
+    
+    // Record error in metrics
+    if (request.requestId && request.url.startsWith("/v1/messages") && !request.url.startsWith("/v1/messages/count_tokens")) {
+      metricsAggregator.recordRequestError(request.requestId);
+    }
   })
   server.addHook("onSend", (req, reply, payload, done) => {
     if (req.sessionId && req.url.startsWith("/v1/messages") && !req.url.startsWith("/v1/messages/count_tokens")) {
@@ -327,12 +401,20 @@ async function run(options: RunOptions = {}) {
         }
 
         const [originalStream, clonedStream] = payload.tee();
+        let lastInputTokens = 0;
+        let lastOutputTokens = 0;
         const read = async (stream: ReadableStream) => {
           const reader = stream.getReader();
           try {
             while (true) {
               const { done, value } = await reader.read();
-              if (done) break;
+              if (done) {
+                // Finalize metrics on stream end
+                if (req.requestId) {
+                  metricsAggregator.recordRequestEnd(req.requestId);
+                }
+                break;
+              }
               // Process the value if needed
               const dataStr = new TextDecoder().decode(value);
               if (!dataStr.startsWith("event: message_delta")) {
@@ -342,6 +424,17 @@ async function run(options: RunOptions = {}) {
               try {
                 const message = JSON.parse(str);
                 sessionUsageCache.put(req.sessionId, message.usage);
+                
+                // Track token deltas for metrics
+                if (req.requestId && message.usage) {
+                  const inputDelta = (message.usage.input_tokens || 0) - lastInputTokens;
+                  const outputDelta = (message.usage.output_tokens || 0) - lastOutputTokens;
+                  if (inputDelta > 0 || outputDelta > 0) {
+                    metricsAggregator.recordTokens(req.requestId, inputDelta, outputDelta, req.body?.model);
+                  }
+                  lastInputTokens = message.usage.input_tokens || 0;
+                  lastOutputTokens = message.usage.output_tokens || 0;
+                }
               } catch {}
             }
           } catch (readError: any) {
@@ -349,6 +442,10 @@ async function run(options: RunOptions = {}) {
               console.error('Background read stream closed prematurely');
             } else {
               console.error('Error in background stream reading:', readError);
+            }
+            // Finalize metrics on error
+            if (req.requestId) {
+              metricsAggregator.recordRequestEnd(req.requestId);
             }
           } finally {
             reader.releaseLock();
@@ -358,6 +455,30 @@ async function run(options: RunOptions = {}) {
         return done(null, originalStream)
       }
       sessionUsageCache.put(req.sessionId, payload.usage);
+      
+      // Record tokens for non-streaming responses
+      if (req.requestId && payload.usage) {
+        metricsAggregator.recordTokens(
+          req.requestId, 
+          payload.usage.input_tokens || 0, 
+          payload.usage.output_tokens || 0,
+          req.body?.model
+        );
+        metricsAggregator.recordRequestEnd(req.requestId);
+      }
+      
+      // Cache non-streaming successful responses
+      try {
+        if ((req as any).cacheKey && typeof payload === 'object' && !(payload as any).error) {
+          responseCache.set((req as any).cacheKey, {
+            response: payload,
+            timestamp: Date.now(),
+            model: (req as any).body?.model,
+            tokens: (payload as any).usage || { input: 0, output: 0 }
+          });
+        }
+      } catch {}
+      
       if (typeof payload ==='object') {
         if (payload.error) {
           return done(payload.error, null)

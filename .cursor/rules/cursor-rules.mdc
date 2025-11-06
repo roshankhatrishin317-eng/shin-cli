@@ -1,0 +1,103 @@
+# Cursor Rules Documentation
+
+This directory contains comprehensive coding rules and guidelines for the Claude Code Router project.
+
+## Overview
+
+The rules in this directory have been curated from the awesome-cursorrules repository and customized for this TypeScript/Node.js CLI application that routes Claude Code to different LLM providers.
+
+## Available Rules
+
+### Core TypeScript & Node.js Rules
+
+- **typescript-llm-tech-stack.mdc** - Guidelines for building LLM-based applications with TypeScript, including multi-provider architectures, functional programming patterns, and library usage
+- **typescript-conventions.mdc** - Comprehensive TypeScript coding standards including nomenclature, functions, classes, data handling, and exception management
+- **typescript.mdc** - TypeScript coding standards and best practices for modern web development
+- **nodejs-esmodules.mdc** - Node.js best practices with ES module syntax and modern features
+
+### Code Quality & Style
+
+- **code-style-consistency.mdc** - Guidelines for analyzing and maintaining consistent code style across the codebase
+- **javascript-typescript-quality.mdc** - Senior developer-level quality guidelines focusing on simplicity, readability, and maintainability
+- **general-code-guidelines.mdc** - 26 essential rules for code changes including file-by-file changes, preserving existing code, and security-first approach
+- **clean-code.mdc** - Guidelines for writing clean, maintainable, and human-readable code
+- **codequality.mdc** - Code quality guidelines
+
+### Architecture & Principles
+
+- **solid-dry-principles.mdc** - SOLID and DRY principles for clean architecture
+- **project-structure.mdc** - Project structure and file organization guidelines
+
+### Testing
+
+- **testing.mdc** - Comprehensive Vitest testing guidelines with best practices, mocking patterns, and test structure (UPDATED)
+
+### Git & Version Control
+
+- **git-commit-conventions.mdc** - Conventional commit message specification for semantic versioning
+- **gitflow.mdc** - Gitflow workflow rules for git operations
+
+### Framework-Specific Rules
+
+- **fastapi.mdc** - FastAPI best practices and patterns
+- **nextjs.mdc** - Next.js with TypeScript and Tailwind UI best practices
+- **node-express.mdc** - Node.js and Express.js best practices
+- **react.mdc** - React best practices and patterns
+- **python.mdc** - Python best practices with Flask and SQLite
+- **rust.mdc** - Rust best practices for Solana smart contracts
+- **svelte.mdc** - Svelte best practices and patterns
+- **vue.mdc** - Vue.js best practices and patterns
+
+### Additional Features
+
+- **data-fetching.mdc** - Fetching data from API using SWR
+- **database.mdc** - Database best practices with Prisma and Supabase
+- **environment-variables.mdc** - Environment variable management
+- **form-handling.mdc** - Form handling guidelines
+- **fullstack-workflow.mdc** - Complete fullstack workflow
+- **get-api-route.mdc** - Guidelines for implementing GET API routes
+- **gmail-api.mdc** - Guidelines for working with Gmail API
+- **hooks.mdc** - React hooks guidelines
+- **installing-packages.mdc** - Package installation guidelines
+- **llm.mdc** - LLM functionality implementation guidelines
+- **llm-test.mdc** - LLM testing guidelines
+- **logging.mdc** - Backend logging best practices
+- **security.mdc** - Security guidelines for API routes
+- **security-audit.mdc** - Security audit report commands
+- **server-actions.mdc** - Next.js server actions guidelines
+- **tailwind.mdc** - Tailwind CSS and UI component best practices
+- **ui-components.mdc** - UI component and styling guidelines
+- **utilities.mdc** - Utility functions guidelines
+
+## Usage
+
+These rules are automatically applied by Cursor AI when working on this project. To add or modify rules:
+
+1. Create or edit `.mdc` files in this directory
+2. Use frontmatter to specify when rules apply:
+   ```yaml
+   ---
+   description: Brief description
+   globs: ["**/*.ts", "**/*.js"]  # Optional: specific file patterns
+   alwaysApply: true  # or false
+   ---
+   ```
+
+## Project Context
+
+This project (Claude Code Router) is:
+- TypeScript-based CLI application
+- Uses Node.js with Fastify
+- Implements LLM routing to multiple providers
+- Follows functional programming patterns
+- Uses modern ES2022+ features
+- Built with esbuild
+
+## Key Technologies
+
+- TypeScript 5.8+
+- Node.js with Fastify
+- LLM integrations (@musistudio/llms)
+- Vitest for testing
+- Docker support
+- CLI tools with inquirer

@@ -25,6 +25,14 @@ export const apiKeyAuth =
       return done();
     }
 
+    // For /api/metrics/sse, allow apiKey as query param (EventSource can't send headers)
+    if (req.url.startsWith("/api/metrics/sse")) {
+      const query = req.query as { apiKey?: string };
+      if (query.apiKey && query.apiKey === apiKey) {
+        return done();
+      }
+    }
+
     const authHeaderValue =
       req.headers.authorization || req.headers["x-api-key"];
     const authKey: string = Array.isArray(authHeaderValue)

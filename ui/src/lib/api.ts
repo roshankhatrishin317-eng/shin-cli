@@ -235,6 +235,65 @@ class ApiClient {
   async clearLogs(filePath: string): Promise<void> {
     return this.delete<void>(`/logs?file=${encodeURIComponent(filePath)}`);
   }
+
+  // Get metrics summary
+  async getMetricsSummary(): Promise<MetricsSummary> {
+    return this.get<MetricsSummary>('/metrics/summary');
+  }
+
+  // Get metrics SSE URL (with apiKey if needed)
+  getMetricsSSEUrl(): string {
+    const apiKey = this.tempApiKey || this.apiKey;
+    const baseUrl = this.baseUrl.replace('/api', ''); // Remove /api prefix
+    if (apiKey) {
+      return `${baseUrl}/api/metrics/sse?apiKey=${encodeURIComponent(apiKey)}`;
+    }
+    return `${baseUrl}/api/metrics/sse`;
+  }
+}
+
+// Metrics summary types
+export interface ModelStats {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  errors: number;
+  totalLatencyMs: number;
+  avgLatencyMs: number;
+  cost: number;
+  lastUsed: number;
+}
+
+export interface ConnectionInfo {
+  sessionId: string;
+  model?: string;
+  startTime: number;
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface MetricsSummary {
+  rps: number;
+  rpm: number;
+  tps: number;
+  inputTps: number;
+  outputTps: number;
+  tpsRatioIo: number;
+  activeSessions: number;
+  errorRate: number;
+  avgLatencyMs: number;
+  totalRequests: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCostUsd: number | null;
+  modelStats: Record<string, ModelStats>;
+  activeConnections: ConnectionInfo[];
+  successRate: number;
+  totalErrors: number;
+  peakRps: number;
+  peakTps: number;
 }
 
 // Create a default instance of the API client
